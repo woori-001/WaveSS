@@ -639,7 +639,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1127-102';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1209-103';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -2770,9 +2770,15 @@ async function loadOccur(month){
   }catch(e){ toast(e.message, true); }
 }
 function roRegionPick(r){ if(state.edit && isDirty() && state.roRegion!==r){ toast('편집 중인 지역을 먼저 저장하거나 취소하세요.', true); return; } state.roRegion=r; renderOccur(); }
-function parseOccurWorkbook(wb){
-  const out=[]; const cats=[];
+// 통 파일(시트 1개, 이름에 '이전'·'개통' 없음)을 올리면 자동으로 나눔
+//  개통일 2026-01-01 이전 → 26년 이전 (시흥은 그중 퇴사자 = 이름 앞 '퇴' 또는 사원설정 퇴직·휴직 → 팀결산 제외) / 2026년 이후·개통일 없음 → 26년 개통(개별)
+const OCC_CUT='2026-01-01';
+const OCC_CAT={old:'26년 이전(팀결산반영)', out:'26년 이전_퇴사자(팀결산제외)', cur:'26년 개통(개별,팀별반영)'};
+const occRetired = emp => { const n=String(emp||'').trim(); if(/^퇴/.test(n)) return true; const e=findEmp(n); return !!(e && (e.status==='퇴직'||e.status==='휴직')); };
+function parseOccurWorkbook(wb, reg){
+  const out=[]; let cats=[];
   const sheets=wb.SheetNames.filter(n=>n.trim()!=='전체'); const use=sheets.length?sheets:wb.SheetNames;
+  const auto=use.length===1 && !/이전|개통/.test(use[0]);
   use.forEach(nm=>{
     const aoa=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:''}); if(!aoa.length) return;
     const H=aoa[0].map(h=>String(h||'').trim()); const col=n=>H.indexOf(n); if(col('고객명')<0||col('정산금액')<0||col('유치자')<0) return;
@@ -2781,11 +2787,14 @@ function parseOccurWorkbook(wb){
     const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
     const cat=nm.trim(); let n=0;
     aoa.slice(1).forEach(r=>{ if(!/^\d+$/.test(String(r[0]||'').trim())) return; n++;
-      out.push({cat,emp:g(r,'유치자'),customer:g(r,'고객명'),product:g(r,'상품명'),option:g(r,'상품옵션'),open:dt(r,'개통일'),status:g(r,'개통상태'),memo:g(r,'정산 비고'),amount:num(r[col('정산금액')])}); });
+      const open=dt(r,'개통일'), emp=g(r,'유치자');
+      const c=!auto ? cat : (open && open<OCC_CUT) ? ((reg==='시흥'&&occRetired(emp))?OCC_CAT.out:OCC_CAT.old) : OCC_CAT.cur;
+      out.push({cat:c,emp,customer:g(r,'고객명'),product:g(r,'상품명'),option:g(r,'상품옵션'),open,status:g(r,'개통상태'),memo:g(r,'정산 비고'),amount:num(r[col('정산금액')])}); });
     cats.push(cat);
   });
   if(!out.length) throw new Error('환수 행을 찾지 못했습니다 (유치자·고객명·정산금액 열 필요)');
-  return {rows:out, cats, total:out.length};
+  if(auto) cats=reg==='시흥'?[OCC_CAT.old,OCC_CAT.out,OCC_CAT.cur]:[OCC_CAT.old,OCC_CAT.cur];
+  return {rows:out, cats, total:out.length, auto};
 }
 async function roFile(file){
   if(!file) return; if(!(await lockGuard(state.ro.month,[state.roRegion],'upload'))) return;
@@ -2793,11 +2802,11 @@ async function roFile(file){
   const reg=state.roRegion, R=state.ro.regions[reg];
   try{
     const buf=await file.arrayBuffer(); const wb=XLSX.read(buf,{type:'array',cellDates:true});
-    const {rows,cats,total}=parseOccurWorkbook(wb);
+    const {rows,cats,total,auto}=parseOccurWorkbook(wb,reg);
     if(!state.edit) setEdit(true);
     const kinds={}; cats.forEach(c=>{ const k=R.summary&&R.summary.kinds&&R.summary.kinds[c]; if(k) kinds[c]=k; });
     R.rows=rows; R.summary={total,file:file.name,cats,kinds}; state.roOpen={}; renderOccur();
-    toast(`${reg} ${total}건 읽음 → ${cats.map(c=>`${c} ${rows.filter(r=>r.cat===c).length}건`).join(' · ')}`);
+    toast(`${reg} ${total}건 읽음${auto?' (통 파일 → 개통일 기준 자동 분리)':''} → ${cats.map(c=>`${c} ${rows.filter(r=>r.cat===c).length}건`).join(' · ')}`);
   }catch(e){ toast('엑셀 읽기 실패: '+e.message, true); }
 }
 // 시트(구분)별 반영처: 개별정산서 환수차감 / 팀결산 — 메뉴에서 정한 값(R.summary.kinds)이 우선, 없으면 이름에 '이전'이 있으면 팀결산
