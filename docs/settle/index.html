@@ -639,7 +639,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1209-103';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1209-104';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -2563,15 +2563,15 @@ async function loadRefund(month){
 }
 function parseRefundWorkbook(wb){
   let H=null, aoa=null;
-  for(const nm of wb.SheetNames){ const a=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:''}); if(!a.length) continue; const h=a[0].map(x=>String(x||'').trim()); if(h.includes('유치자')&&h.includes('환수자')&&h.some(x=>/입금내역.*입금액/.test(x))){ H=h; aoa=a; break; } }
-  if(!H) throw new Error('환수관리 시트를 찾지 못했습니다 (유치자·환수자·입금내역-입금액 열 필요)');
+  for(const nm of wb.SheetNames){ const a=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:''}); if(!a.length) continue; const h=a[0].map(x=>String(x||'').trim()); if(h.includes('유치자')&&(h.includes('환수자')||h.includes('환수완료자'))&&h.some(x=>/입금내역.*입금액/.test(x))){ H=h; aoa=a; break; } }
+  if(!H) throw new Error('환수관리 시트를 찾지 못했습니다 (유치자·환수자(또는 환수완료자)·입금내역-입금액 열 필요)');
   const col=n=>{ let i=H.indexOf(n); if(i<0) i=H.findIndex(x=>x.indexOf(n)>=0); return i; };
   const g=(r,n)=>{ const i=col(n); return i<0?'':String(r[i]==null?'':r[i]).trim(); };
   const num=(r,n)=>{ const i=col(n); return i<0?0:(Number(String(r[i]==null?'':r[i]).replace(/,/g,''))||0); };
   const dt=(r,n)=>{ const i=col(n); if(i<0) return ''; const v=r[i]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
   const paidCol=H.findIndex(x=>/입금내역.*입금액/.test(x));
   const rows=aoa.slice(1).filter(r=>r.some(v=>v!==''&&v!=null) && String(r[col('고객명')]||'').trim());
-  return { rows: rows.map(r=>({ customer:g(r,'고객명'), svc:g(r,'가입서비스번호'), open:dt(r,'개통일'), dept:g(r,'유치부서'), emp:g(r,'유치자'), collector:g(r,'환수자'), occur:dt(r,'발생일'),
+  return { rows: rows.map(r=>({ customer:g(r,'고객명'), svc:g(r,'가입서비스번호'), open:dt(r,'개통일'), dept:g(r,'유치부서'), emp:g(r,'유치자'), collector:H.includes('환수자')?g(r,'환수자'):g(r,'환수완료자'), occur:dt(r,'발생일'),
       need:num(r,'환수 필요 금액'), paidTotal:num(r,'입금액(합)'), done:dt(r,'환수 완료일'), payDate:dt(r,'입금내역-입금일'), paid:Number(String(r[paidCol]==null?'':r[paidCol]).replace(/,/g,''))||0,
       note:g(r,'입금내역-비고')||g(r,'비고'), exAdj:false, exInc:false, reason:'' })), total: rows.length };
 }
