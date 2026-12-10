@@ -639,7 +639,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1209-104';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1210-105';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -2281,6 +2281,7 @@ function xsTable(wb,title,rows,opt={}){   // 표 시트: 첫 줄 제목(회색),
       if(!i||last) c.fill=xsFill(i?XS.gray:XS.head); if(opt.box) c.border=xsBox(); } });
   ws.columns.forEach((col,j)=>{ col.width=Math.min(40,Math.max(5,...rows.map(x=>xsLen(x[j])))+2); });
   if(opt.freeze) ws.views=[{state:'frozen',ySplit:1}];
+  if(opt.filter&&n>1) ws.autoFilter={from:{row:1,column:1},to:{row:1,column:rows[0].length}};
   return ws;
 }
 async function indStyledXlsx(r,R,reg,det){
@@ -2292,7 +2293,20 @@ async function indStyledXlsx(r,R,reg,det){
 // 일괄 한 파일: mode 'sheets' = 유치자별 정산서 시트 + 정산데이터(전체) / 'sum' = 요약표 + 정산데이터(전체)
 function indBookOrder(R){ const T=teamGroups(R); return {T, list:[].concat(...T.groups.map(g=>g.list))}; }
 const xsSheetName=(nm,used)=>{ let b=String(nm||'이름없음').replace(/[\\\/\?\*\[\]:]/g,'').slice(0,28)||'이름없음', t=b, k=1; while(used[t]) t=b+'_'+(++k); used[t]=1; return t; };
+// 데이터 일괄: 정산데이터를 유치자별로 묶음 (정산서 유치자 순서 → 정산서에 없는 유치자는 뒤에)
+function indDetByEmp(R,det){
+  const {list}=indBookOrder(R), m=new Map();
+  list.forEach(x=>m.set(indKey(x.r.emp),{name:x.vals[1],rows:[]}));
+  (det||[]).forEach(d=>{ const k=indKey(d['유치자']); if(!m.has(k)) m.set(k,{name:String(d['유치자']||'유치자없음'),rows:[]}); m.get(k).rows.push(d); });
+  return [...m.values()].filter(x=>x.rows.length);
+}
 async function indOneBookXlsx(mode,R,reg,det){
+  if(mode==='dataAll'||mode==='dataEmp'){
+    const wb=new ExcelJS.Workbook();
+    if(mode==='dataAll') xsTable(wb,'정산데이터',[IND_DET_HEAD].concat((det||[]).map(indDetRow)),{freeze:true,filter:true});
+    else { const used={}; indDetByEmp(R,det).forEach(g=>xsTable(wb,xsSheetName(g.name,used),[IND_DET_HEAD].concat(g.rows.map(indDetRow)),{freeze:true,filter:true})); if(!wb.worksheets.length) xsTable(wb,'정산데이터',[IND_DET_HEAD]); }
+    return wb.xlsx.writeBuffer();
+  }
   const wb=new ExcelJS.Workbook(), {T,list}=indBookOrder(R), used={'정산데이터':1,'요약':1};
   const detAll=[IND_DET_HEAD].concat((det||[]).map(indDetRow));
   if(mode==='sheets') list.forEach(x=>xsIndSheet(wb,xsSheetName(x.vals[1],used),x.r,R,reg));
@@ -2301,6 +2315,12 @@ async function indOneBookXlsx(mode,R,reg,det){
   return wb.xlsx.writeBuffer();
 }
 function indOneBookPlain(mode,R,reg,det){   // 서식 도구를 못 불러왔을 때
+  if(mode==='dataAll'||mode==='dataEmp'){
+    const wb=XLSX.utils.book_new();
+    if(mode==='dataAll') XLSX.utils.book_append_sheet(wb,detSheet(det||[]),'정산데이터');
+    else { const used={}; indDetByEmp(R,det).forEach(g=>XLSX.utils.book_append_sheet(wb,detSheet(g.rows),xsSheetName(g.name,used))); if(!wb.SheetNames.length) XLSX.utils.book_append_sheet(wb,detSheet([]),'정산데이터'); }
+    return wb;
+  }
   const wb=XLSX.utils.book_new(), {T,list}=indBookOrder(R), used={'정산데이터':1,'요약':1};
   if(mode==='sheets') list.forEach(x=>XLSX.utils.book_append_sheet(wb,indSheet(x.r,R,reg),xsSheetName(x.vals[1],used)));
   else { const ws=XLSX.utils.aoa_to_sheet([T.cols].concat(list.map(x=>x.vals),[['합계','','',...T.total.slice(3)]])); xlsxNumFmt(ws); XLSX.utils.book_append_sheet(wb,ws,'요약'); }
@@ -2326,13 +2346,15 @@ async function exportIndivXlsx(){
     radios:{name:'indx', value:cur?'one':'zip', items:[].concat(cur?[{value:'one',label:`선택한 유치자 1명 (${nm1})`}]:[],[
       {value:'zip',label:`${reg} 전체 ${rows.length}명 · 유치자별 파일 → ZIP`},
       {value:'sheets',label:`${reg} 전체 · 엑셀 1개 (유치자별 시트 + 정산데이터)`},
-      {value:'sum',label:`${reg} 전체 · 엑셀 1개 (요약표 + 정산데이터)`}])}});
+      {value:'sum',label:`${reg} 전체 · 엑셀 1개 (요약표 + 정산데이터)`},
+      {value:'dataAll',label:`${reg} 데이터 일괄 · 엑셀 1개 (한 시트에 전체 데이터)`},
+      {value:'dataEmp',label:`${reg} 데이터 일괄 · 엑셀 1개 (유치자별 시트)`}])}});
   if(!d.ok) return;
   const mode=d.radio||(cur?'one':'zip');
   const wb=XLSX.utils.book_new();
-  if(mode==='sheets'||mode==='sum'){
-    let det=[]; try{ det=await api('getIndivDetailsRegion', m, reg); }catch(e){ toast('정산데이터 없이 생성: '+e.message, true); }
-    const fn=`${m}_개별정산서_${reg}_전체${mode==='sum'?'_요약':''}.xlsx`;
+  if(mode==='sheets'||mode==='sum'||mode==='dataAll'||mode==='dataEmp'){
+    let det=[]; try{ det=await api('getIndivDetailsRegion', m, reg); }catch(e){ if(/^data/.test(mode)){ toast('정산데이터를 불러오지 못했습니다: '+e.message, true); return; } toast('정산데이터 없이 생성: '+e.message, true); }
+    const fn=mode==='dataAll'?`${m}_정산데이터_${reg}_전체.xlsx`:mode==='dataEmp'?`${m}_정산데이터_${reg}_유치자별.xlsx`:`${m}_개별정산서_${reg}_전체${mode==='sum'?'_요약':''}.xlsx`;
     if(await xjsLoad()){ try{ xlsxBufDownload(await indOneBookXlsx(mode,R,reg,det),fn); toast('엑셀 다운로드'); return; }catch(e){ console.warn('서식 엑셀 실패', e); } }
     xlsxDownload(indOneBookPlain(mode,R,reg,det),fn); toast('엑셀 다운로드'); return;
   }
