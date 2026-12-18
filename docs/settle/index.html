@@ -640,7 +640,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1218-113';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1218-114';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -3442,7 +3442,11 @@ async function boot(){
   if(session){ showLogin(false); init(); }
   else showLogin(true);
   sb.auth.onAuthStateChange((ev, s)=>{ if(ev==='SIGNED_IN' && s && $('login').style.display!=='none'){ showLogin(false); init(); } if(ev==='SIGNED_OUT'){ location.reload(); } });
-  $('btnWorks').onclick=async()=>{ $('lerr').textContent=''; const { error } = await sb.auth.signInWithOAuth({ provider:'custom:naverworks', options:{ redirectTo: location.href.split('#')[0].split('?')[0] } }); if(error) $('lerr').textContent=error.message; };
+  // 네이버웍스: 휴대폰 번호로도 로그인할 수 있는 일반 로그인 화면으로 시작 (서버 함수 works-login 이 주소를 만들어 줌) · 실패하면 ID 입력 방식으로
+  $('btnWorks').onclick=async()=>{ $('lerr').textContent=''; const to=location.href.split('#')[0].split('?')[0]; $('btnWorks').disabled=true;
+    try{ const { data, error } = await sb.functions.invoke('works-login',{ body:{ redirectTo: to } }); if(!error && data && data.ok && /^https:\/\/auth\.worksmobile\.com\//.test(data.url||'')){ location.assign(data.url); return; } }catch(e){}
+    $('btnWorks').disabled=false;
+    const { error } = await sb.auth.signInWithOAuth({ provider:'custom:naverworks', options:{ redirectTo: to } }); if(error) $('lerr').textContent=error.message; };
   $('btnGoogle').onclick=async()=>{ $('lerr').textContent=''; const { error } = await sb.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: location.href.split('#')[0].split('?')[0] } }); if(error) $('lerr').textContent=error.message; };
   $('btnOtp').onclick=async()=>{ const email=$('lemail').value.trim().toLowerCase(); if(!email){ $('lerr').textContent='이메일을 입력하세요.'; return; } $('lerr').textContent=''; $('btnOtp').disabled=true;
     const { error } = await sb.auth.signInWithOtp({ email, options:{ shouldCreateUser:true } }); $('btnOtp').disabled=false;
