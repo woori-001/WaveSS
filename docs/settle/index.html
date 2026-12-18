@@ -639,7 +639,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1218-109';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1218-110';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -1191,7 +1191,7 @@ function parseWiselyWorkbook(wb){
   const need=['고객명','상품명','상품옵션','속성','개통상태','토스자','가입서비스','접수일','개통일'];
   const miss=need.filter(n=>col(n)<0); if(miss.length) throw new Error('엑셀에 필요한 열이 없습니다: '+miss.join(', '));
   const g=(r,n)=>String(r[col(n)]==null?'':r[col(n)]).trim();
-  const dt=(r,n)=>{ const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10);
+  const dt=(r,n)=>{ const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return ymdL(v);
     if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; }
     const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
   const details=[], wired={}, mobile={}, seen={};
@@ -1365,7 +1365,7 @@ function parseSkyWorkbook(wb){
   const H=aoa[0].map(h=>String(h||'').trim()); const col=n=>H.indexOf(n);
   const miss=['고객명','상품명','개통상태','정산금액'].filter(n=>col(n)<0); if(miss.length) throw new Error('엑셀에 필요한 열이 없습니다: '+miss.join(', '));
   const g=(r,n)=>col(n)<0?'':String(r[col(n)]==null?'':r[col(n)]).trim();
-  const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
+  const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return ymdL(v); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
   const details=[];
   aoa.slice(2).forEach(r=>{
     if(!/^\d+$/.test(String(r[0]||'').trim())) return;
@@ -1496,7 +1496,7 @@ function parseUpWorkbook(wb){
     const H=aoa[0].map(h=>String(h||'').trim()); const col=n=>H.indexOf(n);
     if(col('고객명')<0||col('정산금액')<0||col('개통상태')<0) return;              // 요약 시트 등은 건너뜀
     const g=(r,n)=>col(n)<0?'':String(r[col(n)]==null?'':r[col(n)]).trim();
-    const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
+    const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return ymdL(v); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
     const num=v=>Number(String(v==null?'':v).replace(/,/g,''))||0;
     aoa.slice(2).forEach(r=>{
       if(!/^\d+$/.test(String(r[0]||'').trim())) return;
@@ -1873,7 +1873,7 @@ function parseBonusWorkbook(wb, prices){
   for(const nm of wb.SheetNames){ const a=XLSX.utils.sheet_to_json(wb.Sheets[nm],{header:1,raw:true,defval:''}); if(!a.length) continue; const h=a[0].map(x=>String(x||'').trim()); if(h.includes('고객명')&&h.includes('정산종류')&&h.includes('접수경로')){ H=h; aoa=a; break; } }
   if(!H) throw new Error('정산리스트 시트를 찾지 못했습니다 (고객명·정산종류·접수경로 열 필요)');
   const col=n=>H.indexOf(n); const g=(r,n)=>col(n)<0?'':String(r[col(n)]==null?'':r[col(n)]).trim();
-  const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
+  const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return ymdL(v); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
   const rows=aoa.slice(1).filter(r=>/^\d+$/.test(String(r[0]||'').trim()));
   const total=rows.length;
   const base=rows.filter(r=>g(r,'정산종류')==='일반' && g(r,'개통상태')==='개통완료');
@@ -2017,6 +2017,8 @@ async function lockGuard(month, regions, action){
 const IND_RATE = 40, IND_THRESHOLD = 17000000, IND_BONUS = 2000000;
 const IND_COLS = ['No','정산종류','고객명','속성','명의자연락처','가입서비스','상품명','상품옵션','회선수','셋트유형','협력점','유치자','접수일','개통일','개통상태','접수경로','사은품','상부정산','약정금액','차감내역-사은품','차감내역-물류','차감내역-쿠폰','차감내역-선납','차감내역-할인탭','차감내역-미비서류','차감내역-기타','수납','번들수수료','동판수수료','정산금액','정산 비고'];
 const IND_DED = ['차감내역-사은품','차감내역-물류','차감내역-쿠폰','차감내역-선납','차감내역-할인탭','차감내역-미비서류','차감내역-기타'];
+// 엑셀 날짜 → 'YYYY-MM-DD' (한국 시간 기준). 엑셀 라이브러리가 한국 시간에서 날짜를 52초 이르게(전날 23:59:08) 만들어서 toISOString 을 쓰면 하루 앞당겨짐 → 2분 보정 후 현지 날짜로
+function ymdL(v){ const d=new Date(v.getTime()+120000); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
 // 엑셀 머리글 정리: 띄어쓰기·대시 종류·괄호 표기 차이를 맞춤 ('차감내역 - 사은품', '차감내역(사은품)', '차감내역_사은품' → '차감내역-사은품')
 const hNorm = s => String(s==null?'':s).trim().replace(/\s+/g,'').replace(/[\u2010-\u2015\u2212_]/g,'-').replace(/^(.+?)[\(\[](.+)[\)\]]$/,'$1-$2');
 // 머리글이 두 줄(위: '차감내역' 병합 / 아래: '사은품','물류'…)인 파일도 '차감내역-사은품'으로 합쳐서 읽음
@@ -2048,11 +2050,11 @@ function parseIndivWorkbook(wb){
   if(!H) throw new Error('정산리스트 시트를 찾지 못했습니다 (유치자·정산종류·약정금액 열 필요)');
   const col=n=>H.indexOf(hNorm(n)); const g=(r,n)=>col(n)<0?'':String(r[col(n)]==null?'':r[col(n)]).trim();
   const num=(r,n)=>col(n)<0?0:(Number(String(r[col(n)]==null?'':r[col(n)]).replace(/,/g,''))||0);
-  const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
+  const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return ymdL(v); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
   const DED=IND_DED;
   const rows=aoa.slice(1).filter(r=>/^\d+$/.test(String(r[0]||'').trim()));
   const byEmp={}, details=[];
-  const cell=(r,n)=>{ const i=col(n); if(i<0) return ''; const v=r[i]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(/일$/.test(n)&&typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:v; } return typeof v==='number'?v:String(v).trim(); };
+  const cell=(r,n)=>{ const i=col(n); if(i<0) return ''; const v=r[i]; if(v==null||v==='') return ''; if(v instanceof Date) return ymdL(v); if(/일$/.test(n)&&typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:v; } return typeof v==='number'?v:String(v).trim(); };
   rows.forEach(r=>{
     const emp=g(r,'유치자')||'(미지정)', kind=g(r,'정산종류');
     const d={}; IND_COLS.forEach(k=>d[k]=cell(r,k)); details.push(d);
@@ -2607,7 +2609,7 @@ function parseRefundWorkbook(wb){
   const col=n=>{ let i=H.indexOf(n); if(i<0) i=H.findIndex(x=>x.indexOf(n)>=0); return i; };
   const g=(r,n)=>{ const i=col(n); return i<0?'':String(r[i]==null?'':r[i]).trim(); };
   const num=(r,n)=>{ const i=col(n); return i<0?0:(Number(String(r[i]==null?'':r[i]).replace(/,/g,''))||0); };
-  const dt=(r,n)=>{ const i=col(n); if(i<0) return ''; const v=r[i]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
+  const dt=(r,n)=>{ const i=col(n); if(i<0) return ''; const v=r[i]; if(v==null||v==='') return ''; if(v instanceof Date) return ymdL(v); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
   const paidCol=H.findIndex(x=>/입금내역.*입금액/.test(x));
   const rows=aoa.slice(1).filter(r=>r.some(v=>v!==''&&v!=null) && String(r[col('고객명')]||'').trim());
   return { rows: rows.map(r=>({ customer:g(r,'고객명'), svc:g(r,'가입서비스번호'), open:dt(r,'개통일'), dept:g(r,'유치부서'), emp:g(r,'유치자'), collector:H.includes('환수자')?g(r,'환수자'):g(r,'환수완료자'), occur:dt(r,'발생일'),
@@ -2831,7 +2833,7 @@ function parseOccurWorkbook(wb, reg){
     const H=aoa[0].map(h=>String(h||'').trim()); const col=n=>H.indexOf(n); if(col('고객명')<0||col('정산금액')<0||col('유치자')<0) return;
     const g=(r,n)=>col(n)<0?'':String(r[col(n)]==null?'':r[col(n)]).trim();
     const num=v=>Number(String(v==null?'':v).replace(/,/g,''))||0;
-    const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
+    const dt=(r,n)=>{ if(col(n)<0) return ''; const v=r[col(n)]; if(v==null||v==='') return ''; if(v instanceof Date) return ymdL(v); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:''; } const m=String(v).match(/(\d{4})-(\d{2})-(\d{2})/); return m?m[0]:String(v).slice(0,10); };
     const cat=nm.trim(); let n=0;
     aoa.slice(1).forEach(r=>{ if(!/^\d+$/.test(String(r[0]||'').trim())) return; n++;
       const open=dt(r,'개통일'), emp=g(r,'유치자');
@@ -2971,7 +2973,7 @@ function parseCloseWorkbook(wb){
   const num=(r,n)=>col(n)<0?0:(Number(String(r[col(n)]==null?'':r[col(n)]).replace(/,/g,''))||0);
   const year=(r,n)=>{ if(col(n)<0) return 0; const v=r[col(n)]; if(v==null||v==='') return 0; if(v instanceof Date) return v.getFullYear(); if(typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?d.y:0; } const m=String(v).match(/(\d{4})-\d{2}/); return m?+m[1]:0; };
   const rows=aoa.slice(1).filter(r=>/^\d+$/.test(String(r[0]||'').trim()));
-  const cell=(r,n)=>{ const i=col(n); if(i<0) return ''; const v=r[i]; if(v==null||v==='') return ''; if(v instanceof Date) return v.toISOString().slice(0,10); if(/일$/.test(n)&&typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:v; } return typeof v==='number'?v:String(v).trim(); };
+  const cell=(r,n)=>{ const i=col(n); if(i<0) return ''; const v=r[i]; if(v==null||v==='') return ''; if(v instanceof Date) return ymdL(v); if(/일$/.test(n)&&typeof v==='number'){ const d=XLSX.SSF.parse_date_code(v); return d?`${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`:v; } return typeof v==='number'?v:String(v).trim(); };
   const T={}, E={}, details=[]; let prevN=0, prevAmt=0, paidN=0, paidAmt=0;
   const mk=(coop,emp)=>({coop,emp:emp||'',fee:0,cost:0,refund:0,paid:0,n:0,nIlban:0});
   rows.forEach(r=>{
