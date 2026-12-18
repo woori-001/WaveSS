@@ -640,7 +640,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1218-115';
+const BUILD='s1218-116';
 // 로그인(구글·네이버웍스)에서 오류로 돌아온 경우 주소에 붙은 사유를 먼저 챙겨 둠 → 로그인 화면에 표시
 const AUTH_ERR=(()=>{ try{ const h=new URLSearchParams(String(location.hash||'').replace(/^#/,'')), q=new URLSearchParams(location.search); return h.get('error_description')||q.get('error_description')||''; }catch(e){ return ''; } })();   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
@@ -655,6 +655,8 @@ const api = async (fn, ...args) => {
     if (!session) throw new Error('로그인이 필요합니다.');
     const res = await fetch(`${CFG.url}/functions/v1/settle-api`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'apikey': CFG.anonKey, 'Authorization': 'Bearer ' + session.access_token }, body: JSON.stringify({ fn, args }) });
     let j = null; try { j = await res.json(); } catch (_) {}
+    // 다른 창·기기에서 로그아웃해서 이 창의 로그인이 끊긴 경우(401) → 이 창의 로그인 정보를 지우고 로그인 화면으로
+    if (res.status === 401) { try { await sb.auth.signOut({ scope: 'local' }); } catch (_) {} setTimeout(() => location.reload(), 300); throw new Error('로그인이 만료되었습니다. 다시 로그인해 주세요.'); }
     if (!j) throw new Error('서버 응답 오류 (' + res.status + ')');
     if (!j.ok) throw new Error(j.error || '오류');
     return j.result;
