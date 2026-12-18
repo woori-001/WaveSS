@@ -639,7 +639,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1210-105';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1218-106';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -2331,36 +2331,37 @@ function xlsxBufDownload(buf,name){ const u=URL.createObjectURL(new Blob([buf],{
 async function exportMyXlsx(){
   const d=state.my; if(!d||!d.found){ toast('공개된 정산서가 없습니다.', true); return; } if(typeof XLSX==='undefined'){ toast('엑셀 라이브러리 로딩 중입니다.', true); return; }
   const R=state.ind.regions[d.region], i=indEmpInfo(d.row.emp), name=i.e?i.e.name:d.row.emp;
+  // 팀장: 팀원 전체 일괄 받기 선택창 (개별 정산서 메뉴와 같은 방식)
+  if(state.me&&state.me.leader&&(d.rows||[]).length>1){
+    const reg=d.region, m=d.month, rows=d.rows, RT={rows, summary:d.summary};
+    const mode=await indExportPick(reg,m,rows.length,name); if(!mode) return;
+    if(mode!=='one'){
+      const getDet=async()=>{ const all=await Promise.all(rows.map(async r=>{ const ck=m+'|'+r.emp; let x=state.myCache[ck]; if(!x){ x=await api('getMyStatement', m, r.emp); state.myCache[ck]=x; } return (x&&x.details)||[]; })); return [].concat(...all); };
+      state.ind.regions[reg]=RT; state.indRegion=reg;
+      try{ await indBatchExport(mode,RT,reg,m,rows,getDet); } finally { renderMe(); }
+      return;
+    }
+  }
   if(await xjsLoad()){ try{ xlsxBufDownload(await indStyledXlsx(d.row,R,d.region,d.details||[]),`${d.month}_정산서_${name}.xlsx`); toast('엑셀 다운로드'); return; }catch(e){ console.warn('서식 엑셀 실패', e); } }
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,indSheet(d.row,R,d.region),'정산'); XLSX.utils.book_append_sheet(wb,detSheet(d.details||[]),'정산데이터');
   xlsxDownload(wb,`${d.month}_정산서_${name}.xlsx`); toast('엑셀 다운로드');
 }
-async function exportIndivXlsx(){
-  if(!state.ind) return; if(state.edit){ toast('저장 후 내보내세요.', true); return; }
-  if(typeof XLSX==='undefined'){ toast('엑셀 라이브러리 로딩 중입니다.', true); return; }
-  const A=state.ind, reg=state.indRegion, R=A.regions[reg], m=A.month, rows=R.rows||[];
-  if(!rows.length){ toast(`${reg} 자료가 없습니다.`, true); return; }
-  const cur=rows.find(x=>indKey(x.emp)===state.indEmp);
-  const nm1=cur?(indEmpInfo(cur.emp).e?indEmpInfo(cur.emp).e.name:cur.emp):'';
+// 받을 방식 선택창 (개별 정산서 · 팀장 팀 정산서 공용) → 'one' | 'zip' | 'sheets' | 'sum' | 'dataAll' | 'dataEmp' | null(취소)
+async function indExportPick(reg,m,n,curName){
   const d=await dlg({title:'개별 정산서 엑셀', desc:`${reg} ${m} — 받을 방식을 고르세요.`, ok:'다운로드',
-    radios:{name:'indx', value:cur?'one':'zip', items:[].concat(cur?[{value:'one',label:`선택한 유치자 1명 (${nm1})`}]:[],[
-      {value:'zip',label:`${reg} 전체 ${rows.length}명 · 유치자별 파일 → ZIP`},
+    radios:{name:'indx', value:curName?'one':'zip', items:[].concat(curName?[{value:'one',label:`선택한 유치자 1명 (${curName})`}]:[],[
+      {value:'zip',label:`${reg} 전체 ${n}명 · 유치자별 파일 → ZIP`},
       {value:'sheets',label:`${reg} 전체 · 엑셀 1개 (유치자별 시트 + 정산데이터)`},
       {value:'sum',label:`${reg} 전체 · 엑셀 1개 (요약표 + 정산데이터)`},
       {value:'dataAll',label:`${reg} 데이터 일괄 · 엑셀 1개 (한 시트에 전체 데이터)`},
       {value:'dataEmp',label:`${reg} 데이터 일괄 · 엑셀 1개 (유치자별 시트)`}])}});
-  if(!d.ok) return;
-  const mode=d.radio||(cur?'one':'zip');
-  const wb=XLSX.utils.book_new();
-  if(mode==='sheets'||mode==='sum'||mode==='dataAll'||mode==='dataEmp'){
-    let det=[]; try{ det=await api('getIndivDetailsRegion', m, reg); }catch(e){ if(/^data/.test(mode)){ toast('정산데이터를 불러오지 못했습니다: '+e.message, true); return; } toast('정산데이터 없이 생성: '+e.message, true); }
-    const fn=mode==='dataAll'?`${m}_정산데이터_${reg}_전체.xlsx`:mode==='dataEmp'?`${m}_정산데이터_${reg}_유치자별.xlsx`:`${m}_개별정산서_${reg}_전체${mode==='sum'?'_요약':''}.xlsx`;
-    if(await xjsLoad()){ try{ xlsxBufDownload(await indOneBookXlsx(mode,R,reg,det),fn); toast('엑셀 다운로드'); return; }catch(e){ console.warn('서식 엑셀 실패', e); } }
-    xlsxDownload(indOneBookPlain(mode,R,reg,det),fn); toast('엑셀 다운로드'); return;
-  }
+  if(!d.ok) return null; return d.radio||(curName?'one':'zip');
+}
+// 전체 일괄 받기 (ZIP / 한 파일 / 데이터 일괄) — getDet: 지역 정산데이터 전체를 돌려주는 함수
+async function indBatchExport(mode,R,reg,m,rows,getDet){
+  let det=[]; try{ det=await getDet(); }catch(e){ if(/^data/.test(mode)){ toast('정산데이터를 불러오지 못했습니다: '+e.message, true); return; } toast('정산데이터 없이 생성: '+e.message, true); }
   if(mode==='zip'){
     if(typeof JSZip==='undefined'){ toast('ZIP 라이브러리 로딩 중입니다. 잠시 후 다시 시도하세요.', true); return; }
-    let det=[]; try{ det=await api('getIndivDetailsRegion', m, reg); }catch(e){ toast('정산데이터 없이 생성: '+e.message, true); }
     const byEmp={}; det.forEach(x=>{ (byEmp[indKey(x['유치자'])]=byEmp[indKey(x['유치자'])]||[]).push(x); });
     const zip=new JSZip(), used={}, styled=await xjsLoad();
     for(const r of rows){ const i=indEmpInfo(r.emp); let nm=(i.e?i.e.name:r.emp).replace(/[\\\/\?\*\[\]:]/g,''); if(used[nm]) nm+='_'+(++used[nm]); else used[nm]=1;
@@ -2370,7 +2371,23 @@ async function exportIndivXlsx(){
       zip.file(`${m}_정산서_${nm}.xlsx`, XLSX.write(w,{bookType:'xlsx',type:'base64'}), {base64:true}); }
     const b64=await zip.generateAsync({type:'base64'});
     const a=document.createElement('a'); a.href='data:application/zip;base64,'+b64; a.download=`${m}_개별정산서_${reg}_전체.zip`; document.body.appendChild(a); a.click(); a.remove();
-  } else {
+    toast('엑셀 다운로드'); return;
+  }
+  const fn=mode==='dataAll'?`${m}_정산데이터_${reg}_전체.xlsx`:mode==='dataEmp'?`${m}_정산데이터_${reg}_유치자별.xlsx`:`${m}_개별정산서_${reg}_전체${mode==='sum'?'_요약':''}.xlsx`;
+  if(await xjsLoad()){ try{ xlsxBufDownload(await indOneBookXlsx(mode,R,reg,det),fn); toast('엑셀 다운로드'); return; }catch(e){ console.warn('서식 엑셀 실패', e); } }
+  xlsxDownload(indOneBookPlain(mode,R,reg,det),fn); toast('엑셀 다운로드');
+}
+async function exportIndivXlsx(){
+  if(!state.ind) return; if(state.edit){ toast('저장 후 내보내세요.', true); return; }
+  if(typeof XLSX==='undefined'){ toast('엑셀 라이브러리 로딩 중입니다.', true); return; }
+  const A=state.ind, reg=state.indRegion, R=A.regions[reg], m=A.month, rows=R.rows||[];
+  if(!rows.length){ toast(`${reg} 자료가 없습니다.`, true); return; }
+  const cur=rows.find(x=>indKey(x.emp)===state.indEmp);
+  const nm1=cur?(indEmpInfo(cur.emp).e?indEmpInfo(cur.emp).e.name:cur.emp):'';
+  const mode=await indExportPick(reg,m,rows.length,nm1); if(!mode) return;
+  const wb=XLSX.utils.book_new();
+  if(mode!=='one'){ await indBatchExport(mode,R,reg,m,rows,()=>api('getIndivDetailsRegion', m, reg)); return; }
+  {
     if(!cur){ toast('유치자를 선택하세요.', true); return; }
     const i=indEmpInfo(cur.emp), name=i.e?i.e.name:cur.emp, k=reg+'|'+indKey(cur.emp);
     if(!state.indDetails[k]){ try{ state.indDetails[k]=await api('getIndivDetails', m, reg, cur.emp); }catch(e){ state.indDetails[k]=[]; } }
