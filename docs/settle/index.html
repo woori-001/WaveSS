@@ -639,7 +639,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1218-106';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1218-107';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -2645,11 +2645,12 @@ function rfCalc(){
   const rows=(state.rf.rows||[]).map(r=>({...r, cat:rfCatOf(r)}));
   const isMgmt=r=>RF_MGMT.test(r.collector);
   const live=rows.filter(r=>!isMgmt(r));
-  const adjRows=live.filter(r=>r.cat==='개별'&&!r.exAdj), teamRows=live.filter(r=>r.cat==='팀결산'&&!r.exAdj), outRows=live.filter(r=>r.cat==='제외');
+  // 환수관리팀이 받은 건: 개별 보정·5% 인센은 제외, 팀결산(26년 이전개통 재직)에는 반영
+  const adjRows=live.filter(r=>r.cat==='개별'&&!r.exAdj), teamRows=rows.filter(r=>r.cat==='팀결산'&&!r.exAdj), outRows=live.filter(r=>r.cat==='제외');
   const incRows=live.filter(r=>r.collector&&!r.exInc).map(r=>({...r, incTo: rfRegionOf(r.dept,r.emp)==='천안'?RF_CHEONAN_TO:r.collector, inc: Math.round(r.paid*RF_RATE/100)}));
   const sum=a=>a.reduce((x,r)=>x+r.paid,0);
   return { rows, adjRows, adjTotal:sum(adjRows), teamRows, teamTotal:sum(teamRows), outRows, outTotal:sum(outRows), incRows, incTotal: incRows.reduce((a,r)=>a+r.inc,0),
-    mgmt: rows.filter(isMgmt), noCol: live.filter(r=>!r.collector), exAdj: live.filter(r=>r.exAdj&&r.cat!=='제외'), exInc: live.filter(r=>r.exInc&&r.collector) };
+    mgmt: rows.filter(r=>isMgmt(r)&&r.cat!=='팀결산'), mgmtTeam: rows.filter(r=>isMgmt(r)&&r.cat==='팀결산'), noCol: live.filter(r=>!r.collector), exAdj: live.filter(r=>r.exAdj&&r.cat!=='제외'), exInc: live.filter(r=>r.exInc&&r.collector) };
 }
 function rfSetCat(i,v){ const r=state.rf.rows[i]; if(!r) return; r.cat=v; renderRefund(); }
 async function rfExclude(i){
@@ -2677,19 +2678,20 @@ function renderRefund(){
     +scopeRegs().map(rg=>{ const l=c.teamRows.filter(r=>rfRegionOf(r.dept,r.emp)===rg); return `<div class="osum subr"><div class="ot"><span class="sub">└ ${rg} 팀결산</span></div><div class="ov"><span class="sub">${l.length}건</span><span class="amt ${l.length?'':'zero'}">${W(l.reduce((a,r)=>a+r.paid,0))}</span></div></div>`; }).join('')
     +sumRow(`${rfCatTag('제외')} 팀결산 제외`,c.outRows,c.outTotal,'zero')
     +sumRow(`5% 인센`,c.incRows,c.incTotal)
-    +`<div class="osum"><div class="ot"><span class="sub">환수관리팀 ${c.mgmt.length}건 · 환수자 없음 ${c.noCol.length}건 · 수동 제외 ${c.exAdj.length}건</span></div></div>`
+    +`<div class="osum"><div class="ot"><span class="sub">환수관리팀 제외 ${c.mgmt.length}건${c.mgmtTeam.length?` · 환수관리팀 팀결산 반영 ${c.mgmtTeam.length}건`:''} · 환수자 없음 ${c.noCol.length}건 · 수동 제외 ${c.exAdj.length}건</span></div></div>`
     +(F.summary&&F.summary.file?`<div class="sub" style="padding-top:8px">파일: ${esc(F.summary.file)}</div>`:'')+`</div>`
-    +`<div class="block">${secHead('Rules','산출 기준')}<div class="rules"><ul><li>보정금액 = 입금내역-입금액</li><li>${rfCatTag('개별')} 개통일이 당해년도 → 유치자 개별 보정</li><li>${rfCatTag('팀결산')} 이전년도 개통 + 재직 유치자 → 팀결산 보정</li><li>${rfCatTag('제외')} 이전년도 개통 + 퇴/휴직 유치자 → 보정 없음</li><li><b>5% 인센</b> = 입금액 × 5%, 구분 무관 환수자별 · 천안영업팀은 전부 <b>${RF_CHEONAN_TO}</b></li><li>환수자 환수관리팀 → 보정·인센 제외 · 환수자 없음 → 인센만 제외</li><li>구분은 자동 판정, 편집에서 바꿀 수 있음 · <b>제외</b> 버튼으로 사유 기재 후 수동 제외</li></ul></div></div>`;
+    +`<div class="block">${secHead('Rules','산출 기준')}<div class="rules"><ul><li>보정금액 = 입금내역-입금액</li><li>${rfCatTag('개별')} 개통일이 당해년도 → 유치자 개별 보정</li><li>${rfCatTag('팀결산')} 이전년도 개통 + 재직 유치자 → 팀결산 보정</li><li>${rfCatTag('제외')} 이전년도 개통 + 퇴/휴직 유치자 → 보정 없음</li><li><b>5% 인센</b> = 입금액 × 5%, 구분 무관 환수자별 · 천안영업팀은 전부 <b>${RF_CHEONAN_TO}</b></li><li>환수자 환수관리팀 → 개별 보정·인센 제외, 팀결산(이전개통 재직)은 반영 · 환수자 없음 → 인센만 제외</li><li>구분은 자동 판정, 편집에서 바꿀 수 있음 · <b>제외</b> 버튼으로 사유 기재 후 수동 제외</li></ul></div></div>`;
   $('rcol1').innerHTML=l;
   // 오른쪽 1: 구분 → 유치부서 → 유치자
   const catSel=(r)=>`<select class="catsel" onchange="rfSetCat(${r._i},this.value)" onclick="event.stopPropagation()">${Object.keys(RF_CATS).map(k=>`<option value="${k}" ${r.cat===k?'selected':''}>${RF_CATS[k].short}</option>`).join('')}</select>`;
   const line=r=>{ const off=r.exAdj; return `<div class="rl ${off?'off':''}"><span class="c"><span class="nm">${esc(r.customer)}</span><span class="sub"> ${esc(r.svc)}</span><span class="sub" style="display:block">${esc(r.dept)}</span>${off?`<span class="why">제외 · ${esc(r.reason)}${r.exInc?' (인센도 제외)':''}</span>`:''}</span><span class="sub">${esc(r.open)}</span><span class="sub">${esc(r.done||r.payDate)}</span><span>${esc(r.collector||'–')}</span><span class="r">${W(r.paid)}</span>${ed?`<span class="op">${catSel(r)}${off?`<button class="editbtn" onclick="rfRestore(${r._i})">복원</button>`:`<button class="editbtn danger" onclick="rfExclude(${r._i})">제외</button>`}</span>`:''}</div>`; };
   const hd=`<div class="rl hd"><span>고객명</span><span>개통일</span><span>완료일</span><span>환수자</span><span class="r">입금액</span>${ed?'<span></span>':''}</div>`;
   const live=rows.map((r,i)=>({...r,_i:i})).filter(r=>!RF_MGMT.test(r.collector));
+  const liveAdj=rows.map((r,i)=>({...r,_i:i})).filter(r=>!RF_MGMT.test(r.collector)||r.cat==='팀결산');   // 매출보정 표: 환수관리팀 건은 팀결산분만
   let h=`<div class="block ${ed?'rled':''}">${secHead('Revenue adjustment','구분 · 유치자별 매출보정',c.adjRows.length+c.teamRows.length)}`;
   if(!F.summary) h+=`<div class="empty-row">${F.hidden?`${esc(m)} 환수완료는 아직 공개되지 않았습니다.`:state.editor?'엑셀을 업로드하면 계산됩니다.':'등록된 환수완료 건이 없습니다.'}</div>`;
   else {
-    Object.keys(RF_CATS).forEach(cat=>{ const list=live.filter(r=>r.cat===cat); if(!list.length) return; const on=list.filter(r=>!r.exAdj&&cat!=='제외');
+    Object.keys(RF_CATS).forEach(cat=>{ const list=liveAdj.filter(r=>r.cat===cat); if(!list.length) return; const on=list.filter(r=>!r.exAdj&&cat!=='제외');
       h+=`<div class="ag3 dept"><span>${rfCatTag(cat)} <b>${RF_CATS[cat].label}</b></span><span class="r">${on.length}</span><span class="amt ${cat==='제외'?'zero':''}">${cat==='제외'?W(list.reduce((a,r)=>a+r.paid,0)):won(on.reduce((a,r)=>a+r.paid,0))}</span></div>`;
       const regionsOf = cat==='팀결산' ? scopeRegs().filter(rg=>list.some(r=>rfRegionOf(r.dept,r.emp)===rg)).concat(list.some(r=>!scopeRegs().includes(rfRegionOf(r.dept,r.emp)))?['기타']:[]) : [null];
       regionsOf.forEach(rg=>{ const rlist = rg===null ? list : list.filter(r=> rg==='기타' ? !scopeRegs().includes(rfRegionOf(r.dept,r.emp)) : rfRegionOf(r.dept,r.emp)===rg); const ron=rlist.filter(r=>!r.exAdj);
@@ -2717,7 +2719,7 @@ function renderRefund(){
   h+=`</div>`;
   if(c.mgmt.length||c.noCol.length){
     h+=`<div class="block ref">${secHead('Not included','참고 · 제외 건')}`;
-    if(c.mgmt.length) h+=`<div class="refsec"><button class="toggle" onclick="rfToggle('x','mgmt')">${O.x&&O.x.mgmt?'▾':'▸'} 환수관리팀 환수 — 보정·인센 제외 <span class="sub">${c.mgmt.length}건 · ${won(c.mgmt.reduce((a,r)=>a+r.paid,0))}</span></button>${O.x&&O.x.mgmt?c.mgmt.map(r=>`<div class="rl done"><span class="c">${esc(r.customer)}<span class="sub"> ${esc(r.dept)} · ${esc(r.emp)}</span></span><span class="sub">${esc(r.open)}</span><span class="sub">${esc(r.done)}</span><span>${esc(r.collector)}</span><span class="r">${W(r.paid)}</span></div>`).join(''):''}</div>`;
+    if(c.mgmt.length) h+=`<div class="refsec"><button class="toggle" onclick="rfToggle('x','mgmt')">${O.x&&O.x.mgmt?'▾':'▸'} 환수관리팀 환수 — 개별 보정·인센 제외 (팀결산분은 위 팀결산에 반영) <span class="sub">${c.mgmt.length}건 · ${won(c.mgmt.reduce((a,r)=>a+r.paid,0))}</span></button>${O.x&&O.x.mgmt?c.mgmt.map(r=>`<div class="rl done"><span class="c">${esc(r.customer)}<span class="sub"> ${esc(r.dept)} · ${esc(r.emp)}</span></span><span class="sub">${esc(r.open)}</span><span class="sub">${esc(r.done)}</span><span>${esc(r.collector)}</span><span class="r">${W(r.paid)}</span></div>`).join(''):''}</div>`;
     if(c.noCol.length) h+=`<div class="refsec"><button class="toggle" onclick="rfToggle('x','nocol')">${O.x&&O.x.nocol?'▾':'▸'} 환수자 없음 — 인센 제외 (보정은 구분대로) <span class="sub">${c.noCol.length}건</span></button>${O.x&&O.x.nocol?c.noCol.map(r=>`<div class="rl done"><span class="c">${esc(r.customer)}<span class="sub"> ${esc(r.dept)} · ${esc(r.emp)}</span></span><span class="sub">${esc(r.open)}</span><span class="sub">${esc(r.done)}</span><span>–</span><span class="r">${W(r.paid)}</span></div>`).join(''):''}</div>`;
     h+=`</div>`;
   }
@@ -2737,9 +2739,11 @@ async function saveRefund(){
 function rfSummaryHtml(rows, reg, month, teamOnly){
   const W=n=>(Number(n)||0).toLocaleString('ko-KR'); const mo=month||(state.rf&&state.rf.month)||(state.appr&&state.appr.month)||'';
   const isMgmt=r=>RF_MGMT.test(r.collector);
-  const live=rows.filter(r=>!isMgmt(r)&&rfRegionOf(r.dept,r.emp)===reg).map(r=>({...r,cat:r.cat||rfAutoCat(r,mo)}));
-  if(!live.length) return '';
-  const adj=live.filter(r=>r.cat==='개별'&&!r.exAdj), team=live.filter(r=>r.cat==='팀결산'&&!r.exAdj), out=live.filter(r=>r.cat==='제외');
+  const base=rows.filter(r=>rfRegionOf(r.dept,r.emp)===reg).map(r=>({...r,cat:r.cat||rfAutoCat(r,mo)}));
+  const live=base.filter(r=>!isMgmt(r));
+  // 환수관리팀 건: 개별 보정·인센 제외, 팀결산은 반영
+  const adj=live.filter(r=>r.cat==='개별'&&!r.exAdj), team=base.filter(r=>r.cat==='팀결산'&&!r.exAdj), out=live.filter(r=>r.cat==='제외');
+  if(!live.length&&!team.length) return '';
   const inc=live.filter(r=>r.collector&&!r.exInc).map(r=>({...r,incTo:rfRegionOf(r.dept,r.emp)==='천안'?RF_CHEONAN_TO:r.collector,inc:Math.round(r.paid*RF_RATE/100)}));
   const tbl=(title,list,hdr)=>{ const by={}; list.forEach(r=>{ (by[r.emp||'(미지정)']=by[r.emp||'(미지정)']||[]).push(r); });
     return `<div class="apdata small"><div class="apt">${title}</div><table class="mini"><tr><th>${hdr}</th><th class="r">건수</th><th class="r">보정금액</th></tr>${Object.keys(by).sort().map(k=>{ const e=findEmp(k); return `<tr><td>${esc(e?empLabel(e):k)}</td><td class="r">${by[k].length}</td><td class="r">${W(by[k].reduce((a,r)=>a+r.paid,0))}</td></tr>`; }).join('')}<tr class="tot"><td>합계</td><td class="r">${list.length}</td><td class="r">${W(list.reduce((a,r)=>a+r.paid,0))}</td></tr></table></div>`; };
@@ -2764,7 +2768,7 @@ function exportRefundXlsx(){
   const W=n=>Number(n)||0;
   const sumRows=[['항목','건수','금액'],['개별 보정 (26년 개통)',c.adjRows.length,W(c.adjTotal)]];
   scopeRegs().forEach(rg=>{ const l=c.teamRows.filter(r=>rfRegionOf(r.dept,r.emp)===rg); sumRows.push([`팀결산 보정 · ${rg}`,l.length,l.reduce((a,r)=>a+r.paid,0)]); });
-  sumRows.push(['팀결산 제외 (이전개통 퇴사자)',c.outRows.length,W(c.outTotal)],['5% 인센',c.incRows.length,W(c.incTotal)],['환수관리팀 (제외)',c.mgmt.length,c.mgmt.reduce((a,r)=>a+r.paid,0)],['수동 제외',c.exAdj.length,c.exAdj.reduce((a,r)=>a+r.paid,0)]);
+  sumRows.push(['팀결산 제외 (이전개통 퇴사자)',c.outRows.length,W(c.outTotal)],['5% 인센',c.incRows.length,W(c.incTotal)],['환수관리팀 (제외)',c.mgmt.length,c.mgmt.reduce((a,r)=>a+r.paid,0)],['환수관리팀 (팀결산 반영 · 인센 제외)',c.mgmtTeam.length,c.mgmtTeam.reduce((a,r)=>a+r.paid,0)],['수동 제외',c.exAdj.length,c.exAdj.reduce((a,r)=>a+r.paid,0)]);
   const wsS=XLSX.utils.aoa_to_sheet([[`${m} 환수완료 요약`],[]].concat(sumRows)); xlsxNumFmt(wsS); wsS['!cols']=[{wch:30},{wch:8},{wch:14}];
   XLSX.utils.book_append_sheet(wb,wsS,'요약');
   XLSX.utils.book_append_sheet(wb,mk(c.adjRows.map(r=>row(r,r.paid,'개별 보정'))),'개별보정');
@@ -2774,9 +2778,9 @@ function exportRefundXlsx(){
   const wsI=XLSX.utils.aoa_to_sheet([['인센 귀속'].concat(HEAD)].concat(inc)); xlsxNumFmt(wsI); wsI['!cols']=[{wch:12}].concat(HEAD.map(h=>({wch:h.length>5?16:11})));
   XLSX.utils.book_append_sheet(wb,wsI,'5%인센');
   // 제외건: 수동 제외 + 환수관리팀 + 환수자 없음 (사유 포함)
-  const ex=[]; c.rows.forEach(r=>{ if(isMgmt(r)) ex.push(row(r,0,'환수관리팀 · 보정·인센 제외','환수자 환수관리팀')); else { if(r.exAdj) ex.push(row(r,0,r.exInc?'수동 제외 (보정·인센)':'수동 제외 (보정)',r.reason)); if(!r.collector) ex.push(row(r,0,'인센 제외','환수자 없음')); } });
+  const ex=[]; c.rows.forEach(r=>{ if(isMgmt(r)) ex.push(row(r,0,r.cat==='팀결산'?'환수관리팀 · 인센 제외 (팀결산 반영)':'환수관리팀 · 보정·인센 제외','환수자 환수관리팀')); else { if(r.exAdj) ex.push(row(r,0,r.exInc?'수동 제외 (보정·인센)':'수동 제외 (보정)',r.reason)); if(!r.collector) ex.push(row(r,0,'인센 제외','환수자 없음')); } });
   XLSX.utils.book_append_sheet(wb,mk(ex),'제외건');
-  XLSX.utils.book_append_sheet(wb,mk(c.rows.map(r=>row(r,r.paid,isMgmt(r)?'환수관리팀':(r.exAdj?'수동 제외':'반영'),r.reason))),'전체');
+  XLSX.utils.book_append_sheet(wb,mk(c.rows.map(r=>row(r,r.paid,isMgmt(r)?(r.cat==='팀결산'&&!r.exAdj?'반영 (환수관리팀 · 팀결산)':'환수관리팀'):(r.exAdj?'수동 제외':'반영'),r.reason))),'전체');
   xlsxDownload(wb,`${m}_환수완료.xlsx`); toast('엑셀 다운로드');
 }
 async function exportRefundPng(){
@@ -3003,14 +3007,14 @@ function clCalc(){
   const C=state.cl, m=C.month, S=C.summary||{};
   const wz=(C.wisely&&C.wisely.rows)||[], sky=C.sky||[], up=C.up||[], pen=C.penalty||[], rf=C.refund||[], oc=C.occur||{};
   const isMgmt=r=>RF_MGMT.test(r.collector);
-  const rfLive=rf.filter(r=>!isMgmt(r)).map(r=>({...r,cat:r.cat||rfAutoCat(r,m)}));
+  const rfAll=rf.map(r=>({...r,cat:r.cat||rfAutoCat(r,m)})), rfLive=rfAll.filter(r=>!isMgmt(r));   // 환수관리팀 건: 환수수금·팀결산 수금엔 포함, 퇴사자분은 제외
   const rows=(C.teams||[]).map(t=>{
     const reg=CL_REG(t.coop), o={...t, reg, goal:0, bonus:0, toss:0, paidRf:0, sky:null, up:null, pen:null, y25occ:null, y25paid:null, y25:null, retiredOcc:0, retiredPaid:0};
     if(reg){
       const R=state.ind.regions[reg]||{rows:[]}; const calcs=(R.rows||[]).map(r=>indCalc(r,R)); o.goalN=calcs.filter(c=>c.cond>0).length; o.goal=o.goalN*IND_BONUS; o.indN=(R.rows||[]).length;
       o.bonus=calcs.reduce((a,c)=>a+c.b1.amount+c.b2.amount,0);   // 추가매출1(건당)+2(보정) — 개별정산서와 동일
       o.toss=wz.filter(r=>region(r.team)===reg).reduce((a,r)=>a+(Number(r.amount)||0),0);
-      o.paidRf=rfLive.filter(r=>r.cat==='개별'&&!r.exAdj&&rfRegionOf(r.dept,r.emp)===reg).reduce((a,r)=>a+r.paid,0);
+      o.paidRf=rfAll.filter(r=>r.cat==='개별'&&!r.exAdj&&rfRegionOf(r.dept,r.emp)===reg).reduce((a,r)=>a+r.paid,0);
       o.sky=sky.filter(r=>region(r.team)===reg).reduce((a,r)=>a+(Number(r.amount)||0),0);
       o.up=up.filter(r=>(r.region||region(r.team))===reg).reduce((a,r)=>a+(Number(r.amount)||0),0);
       o.pen=-pen.filter(r=>region(r.team)===reg||r.team===reg+' '+OFF).reduce((a,r)=>a+(Number(r.amount)||0),0);
@@ -3018,7 +3022,7 @@ function clCalc(){
       // 이전개통 환수 → 팀결산 / 퇴사자(팀결산 제외)는 환수발생 엑셀 시트 기준으로 나눔 (시트 이름에 '퇴사'·'결산제외' = 퇴사자) — 환수발생 화면과 동일
       o.retiredOcc=occ.filter(r=>roOut(r.cat)).reduce((a,r)=>a+r.amount,0);
       o.y25occ=occ.filter(r=>!roOut(r.cat)).reduce((a,r)=>a+r.amount,0);
-      o.y25paid=rfLive.filter(r=>r.cat==='팀결산'&&!r.exAdj&&rfRegionOf(r.dept,r.emp)===reg).reduce((a,r)=>a+r.paid,0);
+      o.y25paid=rfAll.filter(r=>r.cat==='팀결산'&&!r.exAdj&&rfRegionOf(r.dept,r.emp)===reg).reduce((a,r)=>a+r.paid,0);
       o.retiredPaid=rfLive.filter(r=>r.cat==='제외'&&rfRegionOf(r.dept,r.emp)===reg).reduce((a,r)=>a+r.paid,0);
       o.y25=o.y25occ+o.y25paid;
       if(oc[reg]&&(oc[reg].rows||[]).length){ o.refundFile=o.refund; o.refund=roLive(oc[reg].rows).filter(r=>roKind(oc[reg],r.cat)==='개별').reduce((a,r)=>a+r.amount,0); }   // 환수발생 = 환수발생 메뉴 기준
