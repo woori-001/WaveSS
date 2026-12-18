@@ -640,7 +640,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1218-111';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1218-112';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -3372,7 +3372,7 @@ function renderSettings(){
   const st=s=>['재직','휴직','퇴직'].map(x=>`<option ${x===s?'selected':''}>${x}</option>`).join('');
   const shown = (!ed && state.teamFilter) ? emps.filter(e=>e.team===state.teamFilter) : emps;
   const eh=`<div class="block">${secHead('Employees','사원'+((!ed&&state.teamFilter)?` <span class="filt" onclick="teamPick('')">${esc(state.teamFilter)} ✕</span>`:''),shown.length)}<div class="se" style="padding:4px 4px 6px;border-bottom:1px solid var(--ink-l)"><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">#</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">이름</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">직급</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">팀</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">상태</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">이메일 (본인 조회용)</span><span></span></div>`+(ed
-    ? emps.map((e,i)=>`<div class="se" data-i="${i}"><span class="no">${i+1}</span><input data-k="name" value="${esc(e.name)}" placeholder="이름"><input data-k="rank" value="${esc(e.rank||'')}" placeholder="직급"><select data-k="team">${opts(e.team)}</select><select data-k="status">${st(e.status)}</select><input data-k="email" value="${esc(e.email||'')}" placeholder="구글 계정">${opsHtml('e',i).replace(/moveRow\('e',/g,'empMove(').replace(/delRow\('e',/g,'empDel(')}</div>`).join('')+`<div class="addrow"><button class="editbtn" onclick="empAdd()">+ 사원 추가</button></div>`
+    ? emps.map((e,i)=>`<div class="se" data-i="${i}"><span class="no">${i+1}</span><input data-k="name" value="${esc(e.name)}" placeholder="이름"><input data-k="rank" value="${esc(e.rank||'')}" placeholder="직급"><select data-k="team">${opts(e.team)}</select><select data-k="status">${st(e.status)}</select><input data-k="email" value="${esc(e.email||'')}" placeholder="이메일 (구글·웍스 여러 개는 쉼표로)">${opsHtml('e',i).replace(/moveRow\('e',/g,'empMove(').replace(/delRow\('e',/g,'empDel(')}</div>`).join('')+`<div class="addrow"><button class="editbtn" onclick="empAdd()">+ 사원 추가</button></div>`
     : (shown.length? shown.map((e,i)=>`<div class="se"><span class="no">${i+1}</span><b>${esc(e.name)}</b><span class="sub">${esc(e.rank||'')}</span><span>${e.team?`<span class="tag">${esc(e.team)}</span>`:''}</span><span class="st ${e.status!=='재직'?'off':''}">${esc(e.status)}</span><span class="sub" style="overflow:hidden;text-overflow:ellipsis">${esc(e.email||'')}</span><span></span></div>`).join('') : `<div class="empty-row">${state.teamFilter?'이 팀에 등록된 사원이 없습니다.':'등록된 사원이 없습니다. 편집에서 추가하세요.'}</div>`))+`</div>`;
   const adm=`<div class="block">${secHead('Admin','관리')}`+(ed
     ? `<div class="sl"><span class="no">앱</span><input data-k="appName" value="${esc(S.appName||'정산 관리')}" placeholder="앱 이름"></div><div class="sub" style="padding:8px 4px 4px">편집자 (쉼표로 구분 · 여기 등록된 계정만 관리자 화면 사용)</div><textarea data-k="editors" rows="4" style="width:100%">${esc((S.editors||'').split(',').map(x=>x.trim()).filter(Boolean).join(',\n'))}</textarea>`
