@@ -640,7 +640,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1218-116';
+const BUILD='s1218-117';
 // 로그인(구글·네이버웍스)에서 오류로 돌아온 경우 주소에 붙은 사유를 먼저 챙겨 둠 → 로그인 화면에 표시
 const AUTH_ERR=(()=>{ try{ const h=new URLSearchParams(String(location.hash||'').replace(/^#/,'')), q=new URLSearchParams(location.search); return h.get('error_description')||q.get('error_description')||''; }catch(e){ return ''; } })();   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
@@ -3366,7 +3366,7 @@ function renderMe(){
 /* ══════════ 설정: 팀 / 사원 ══════════ */
 function renderSettings(){
   const ed=state.edit;
-  if(ed && !state.sset) state.sset=clone(state.settings);
+  if(ed && !state.sset){ state.sset=clone(state.settings); state.edExtra=0; }
   const S = ed ? state.sset : state.settings;
   const teams=S.teams, emps=S.employees;
   const th=`<div class="block">${secHead('Teams','팀',teams.length)}`+(ed
@@ -3379,7 +3379,7 @@ function renderSettings(){
     ? emps.map((e,i)=>`<div class="se" data-i="${i}"><span class="no">${i+1}</span><input data-k="name" value="${esc(e.name)}" placeholder="이름"><input data-k="rank" value="${esc(e.rank||'')}" placeholder="직급"><select data-k="team">${opts(e.team)}</select><select data-k="status">${st(e.status)}</select><input data-k="emailG" value="${esc(emGoogle(e.email))}" placeholder="구글 계정"><input data-k="emailW" value="${esc(emWorks(e.email))}" placeholder="웍스 계정">${opsHtml('e',i).replace(/moveRow\('e',/g,'empMove(').replace(/delRow\('e',/g,'empDel(')}</div>`).join('')+`<div class="addrow"><button class="editbtn" onclick="empAdd()">+ 사원 추가</button></div>`
     : (shown.length? shown.map((e,i)=>`<div class="se"><span class="no">${i+1}</span><b>${esc(e.name)}</b><span class="sub">${esc(e.rank||'')}</span><span>${e.team?`<span class="tag">${esc(e.team)}</span>`:''}</span><span class="st ${e.status!=='재직'?'off':''}">${esc(e.status)}</span><span class="sub" style="overflow:hidden;text-overflow:ellipsis" title="${esc(emGoogle(e.email))}">${esc(emGoogle(e.email))}</span><span class="sub" style="overflow:hidden;text-overflow:ellipsis" title="${esc(emWorks(e.email))}">${esc(emWorks(e.email))}</span><span></span></div>`).join('') : `<div class="empty-row">${state.teamFilter?'이 팀에 등록된 사원이 없습니다.':'등록된 사원이 없습니다. 편집에서 추가하세요.'}</div>`))+`</div>`;
   const adm=`<div class="block">${secHead('Admin','관리')}`+(ed
-    ? `<div class="sl"><span class="no">앱</span><input data-k="appName" value="${esc(S.appName||'정산 관리')}" placeholder="앱 이름"></div><div class="sub" style="padding:8px 4px 4px">편집자 (쉼표로 구분 · 여기 등록된 계정만 관리자 화면 사용)</div><textarea data-k="editors" rows="4" style="width:100%">${esc((S.editors||'').split(',').map(x=>x.trim()).filter(Boolean).join(',\n'))}</textarea>`
+    ? `<div class="sl"><span class="no">앱</span><input data-k="appName" value="${esc(S.appName||'정산 관리')}" placeholder="앱 이름"></div><div class="sub" style="padding:8px 4px 4px">편집자 (한 칸에 계정 하나 · 여기 등록된 계정만 관리자 화면 사용)</div>${edList(S.editors).concat(new Array(state.edExtra||0).fill('')).map((x,i)=>`<div class="sl" data-ed="${i}"><span class="no">${i+1}</span><input data-k="editor" value="${esc(x)}" placeholder="관리자 이메일 (구글·웍스)"><div class="ops"><button title="삭제" onclick="edDel(${i})">✕</button></div></div>`).join('')}<div class="addrow"><button class="editbtn" onclick="edAdd()">+ 관리자 추가</button></div>`
     : `<div class="sl"><span class="no">앱</span><span>${esc(S.appName||'정산 관리')}</span></div><div class="sub" style="padding:8px 4px 2px">편집자</div>${(S.editors||'').split(',').map(x=>x.trim()).filter(Boolean).map((x,i)=>`<div class="sl"><span class="no">${i+1}</span><span style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em" title="${esc(x)}">${esc(x)}</span></div>`).join('')||'<div class="sub" style="padding:0 4px">(없음)</div>'}`)+`</div>`;
   $('scol1').innerHTML=th+adm; $('scol2').innerHTML=eh;
 }
@@ -3394,8 +3394,12 @@ function syncSetDom(){
   document.querySelectorAll('#scol1 .sl[data-i]').forEach(el=>{ state.sset.teams[+el.dataset.i]=el.querySelector('[data-k=team]').value; });
   document.querySelectorAll('#scol2 .se[data-i]').forEach(el=>{ const e=state.sset.employees[+el.dataset.i]; if(!e) return; el.querySelectorAll('[data-k]').forEach(f=>e[f.dataset.k]=f.value);
     if('emailG' in e||'emailW' in e){ e.email=emParts(e.emailG).concat(emParts(e.emailW)).join(', '); delete e.emailG; delete e.emailW; } });
-  const a=$('scol1').querySelector('[data-k=appName]'); if(a) state.sset.appName=a.value; const ed=$('scol1').querySelector('[data-k=editors]'); if(ed) state.sset.editors=ed.value;
+  const a=$('scol1').querySelector('[data-k=appName]'); if(a) state.sset.appName=a.value; const eds=[...$('scol1').querySelectorAll('[data-k=editor]')]; if(eds.length||state.edExtra){ const vals=eds.map(x=>x.value.trim().toLowerCase()); state.sset.editors=vals.filter(Boolean).join(', '); state.edExtra=vals.filter(v=>!v).length; }
 }
+// 편집자(관리자) 목록: 서버에는 쉼표로 이어서 저장 — 화면에서는 한 칸에 계정 하나 (빈 칸 수는 state.edExtra)
+const edList = v => String(v||'').split(',').map(x=>x.trim()).filter(Boolean);
+function edAdd(){ syncSetDom(); state.edExtra=(state.edExtra||0)+1; renderSettings(); const els=document.querySelectorAll('#scol1 [data-k=editor]'); els[els.length-1]?.focus(); }
+function edDel(i){ const vals=[...document.querySelectorAll('#scol1 [data-k=editor]')].map(x=>x.value.trim().toLowerCase()); syncSetDom(); vals.splice(i,1); state.sset.editors=vals.filter(Boolean).join(', '); state.edExtra=vals.filter(v=>!v).length; renderSettings(); }
 function teamAdd(){ syncSetDom(); state.sset.teams.push(''); renderSettings(); }
 function teamDel(i){ syncSetDom(); state.sset.teams.splice(i,1); renderSettings(); }
 function teamMove(i,d){ syncSetDom(); const a=state.sset.teams; const j=i+d; if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]]; renderSettings(); }
@@ -3404,6 +3408,7 @@ function empDel(i){ syncSetDom(); state.sset.employees.splice(i,1); renderSettin
 function empMove(i,d){ syncSetDom(); const a=state.sset.employees; const j=i+d; if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]]; renderSettings(); }
 async function saveSettings(){
   syncSetDom();
+  const badEd=edList(state.sset.editors).filter(x=>!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)); if(badEd.length){ toast('관리자 이메일 형식을 확인하세요: '+badEd.join(', '), true); return; }
   const teams=state.sset.teams.map(t=>t.trim()).filter(Boolean);
   const employees=state.sset.employees.filter(e=>e.name.trim()).map(e=>({name:e.name.trim(),rank:(e.rank||'').trim(),team:e.team,status:e.status||'재직',email:(e.email||'').trim().toLowerCase()}));
   try{ state.settings=await api('saveSettings',{teams,employees,editors:String(state.sset.editors||''),appName:String(state.sset.appName||'')}); fillEmpList(); state.sset=null; setEdit(false); renderSettings(); toast('저장했습니다.'); }
