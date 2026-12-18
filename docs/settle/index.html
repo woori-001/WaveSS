@@ -626,9 +626,9 @@
     <div class="lbrand"><span>정산 관리</span></div>
     <p class="sub">회사 구글 계정 또는 네이버웍스 계정으로 로그인하세요. 설정 &gt; 사원에 등록된 이메일만 사용할 수 있습니다.</p>
     <button class="btn pri lg" id="btnGoogle">Google 계정으로 로그인</button>
-    <button class="btn lg" id="btnWorks" style="margin-top:8px">네이버웍스로 로그인</button>
-    <div class="lor"><span>또는 이메일 인증코드</span></div>
-    <div class="lrow"><input type="email" id="lemail" placeholder="이메일 주소" autocomplete="email"><button class="btn" id="btnOtp">코드 받기</button></div>
+    <button class="btn lg" id="btnWorks" style="margin-top:8px;background:#03c75a;border-color:#03c75a;color:#fff;font-weight:600">네이버웍스로 로그인</button>
+    <div class="lor" style="display:none"><span>또는 이메일 인증코드</span></div>
+    <div class="lrow" style="display:none"><input type="email" id="lemail" placeholder="이메일 주소" autocomplete="email"><button class="btn" id="btnOtp">코드 받기</button></div>
     <div class="lrow" id="lcode" style="display:none"><input type="text" id="ltoken" placeholder="메일로 받은 6자리 코드" inputmode="numeric"><button class="btn pri" id="btnVerify">확인</button></div>
     <div class="err" id="lerr"></div>
   </div>
@@ -640,7 +640,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1218-114';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1218-115';
+// 로그인(구글·네이버웍스)에서 오류로 돌아온 경우 주소에 붙은 사유를 먼저 챙겨 둠 → 로그인 화면에 표시
+const AUTH_ERR=(()=>{ try{ const h=new URLSearchParams(String(location.hash||'').replace(/^#/,'')), q=new URLSearchParams(location.search); return h.get('error_description')||q.get('error_description')||''; }catch(e){ return ''; } })();   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -3440,7 +3442,7 @@ async function boot(){
   if(!sb){ $('empty').innerHTML='<b style="color:var(--danger)">config.js 설정이 없습니다</b><br><span class="sub">docs/settle/config.js 에 Supabase URL과 anon key를 넣으세요.</span>'; showEmpty(true); return; }
   const { data: { session } } = await sb.auth.getSession();
   if(session){ showLogin(false); init(); }
-  else showLogin(true);
+  else { showLogin(true); if(AUTH_ERR) $('lerr').textContent='로그인하지 못했습니다: '+AUTH_ERR; }
   sb.auth.onAuthStateChange((ev, s)=>{ if(ev==='SIGNED_IN' && s && $('login').style.display!=='none'){ showLogin(false); init(); } if(ev==='SIGNED_OUT'){ location.reload(); } });
   // 네이버웍스: 휴대폰 번호로도 로그인할 수 있는 일반 로그인 화면으로 시작 (서버 함수 works-login 이 주소를 만들어 줌) · 실패하면 ID 입력 방식으로
   $('btnWorks').onclick=async()=>{ $('lerr').textContent=''; const to=location.href.split('#')[0].split('?')[0]; $('btnWorks').disabled=true;
