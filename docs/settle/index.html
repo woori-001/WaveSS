@@ -203,7 +203,7 @@
   .empty-row{padding:14px 4px;color:var(--tx3);border-bottom:1px solid var(--rule)}
   .sl{display:grid;grid-template-columns:34px minmax(0,1fr) 78px;gap:0 10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--rule)}
   .sl .no{color:var(--tx3);font-size:12px}
-  .se{display:grid;grid-template-columns:30px 110px 80px 120px 84px minmax(220px,1fr) 78px;gap:0 10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--rule)}
+  .se{display:grid;grid-template-columns:30px 100px 80px 110px 78px minmax(150px,1fr) minmax(170px,1fr) 78px;gap:0 10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--rule)}
   .se .no{color:var(--tx3);font-size:12px}
   .se .st{font-size:12px;color:var(--tx3)}
   .se .st.off{color:var(--danger)}
@@ -640,7 +640,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1218-112';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
+const BUILD='s1218-113';   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
 /* Supabase: 로그인은 supabase-js, 데이터는 Edge Function(settle-api) 한 곳으로 */
 const CFG = window.SETTLE_CONFIG || {};
@@ -3371,19 +3371,25 @@ function renderSettings(){
   const opts=t=>['<option value="">팀 선택</option>'].concat(teams.map(x=>`<option ${x===t?'selected':''}>${esc(x)}</option>`)).join('');
   const st=s=>['재직','휴직','퇴직'].map(x=>`<option ${x===s?'selected':''}>${x}</option>`).join('');
   const shown = (!ed && state.teamFilter) ? emps.filter(e=>e.team===state.teamFilter) : emps;
-  const eh=`<div class="block">${secHead('Employees','사원'+((!ed&&state.teamFilter)?` <span class="filt" onclick="teamPick('')">${esc(state.teamFilter)} ✕</span>`:''),shown.length)}<div class="se" style="padding:4px 4px 6px;border-bottom:1px solid var(--ink-l)"><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">#</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">이름</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">직급</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">팀</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">상태</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">이메일 (본인 조회용)</span><span></span></div>`+(ed
-    ? emps.map((e,i)=>`<div class="se" data-i="${i}"><span class="no">${i+1}</span><input data-k="name" value="${esc(e.name)}" placeholder="이름"><input data-k="rank" value="${esc(e.rank||'')}" placeholder="직급"><select data-k="team">${opts(e.team)}</select><select data-k="status">${st(e.status)}</select><input data-k="email" value="${esc(e.email||'')}" placeholder="이메일 (구글·웍스 여러 개는 쉼표로)">${opsHtml('e',i).replace(/moveRow\('e',/g,'empMove(').replace(/delRow\('e',/g,'empDel(')}</div>`).join('')+`<div class="addrow"><button class="editbtn" onclick="empAdd()">+ 사원 추가</button></div>`
-    : (shown.length? shown.map((e,i)=>`<div class="se"><span class="no">${i+1}</span><b>${esc(e.name)}</b><span class="sub">${esc(e.rank||'')}</span><span>${e.team?`<span class="tag">${esc(e.team)}</span>`:''}</span><span class="st ${e.status!=='재직'?'off':''}">${esc(e.status)}</span><span class="sub" style="overflow:hidden;text-overflow:ellipsis">${esc(e.email||'')}</span><span></span></div>`).join('') : `<div class="empty-row">${state.teamFilter?'이 팀에 등록된 사원이 없습니다.':'등록된 사원이 없습니다. 편집에서 추가하세요.'}</div>`))+`</div>`;
+  const eh=`<div class="block">${secHead('Employees','사원'+((!ed&&state.teamFilter)?` <span class="filt" onclick="teamPick('')">${esc(state.teamFilter)} ✕</span>`:''),shown.length)}<div class="se" style="padding:4px 4px 6px;border-bottom:1px solid var(--ink-l)"><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">#</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">이름</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">직급</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">팀</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">상태</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">구글 이메일</span><span class="cap" style="letter-spacing:.08em;color:var(--tx3)">네이버웍스 계정</span><span></span></div>`+(ed
+    ? emps.map((e,i)=>`<div class="se" data-i="${i}"><span class="no">${i+1}</span><input data-k="name" value="${esc(e.name)}" placeholder="이름"><input data-k="rank" value="${esc(e.rank||'')}" placeholder="직급"><select data-k="team">${opts(e.team)}</select><select data-k="status">${st(e.status)}</select><input data-k="emailG" value="${esc(emGoogle(e.email))}" placeholder="구글 계정"><input data-k="emailW" value="${esc(emWorks(e.email))}" placeholder="웍스 계정">${opsHtml('e',i).replace(/moveRow\('e',/g,'empMove(').replace(/delRow\('e',/g,'empDel(')}</div>`).join('')+`<div class="addrow"><button class="editbtn" onclick="empAdd()">+ 사원 추가</button></div>`
+    : (shown.length? shown.map((e,i)=>`<div class="se"><span class="no">${i+1}</span><b>${esc(e.name)}</b><span class="sub">${esc(e.rank||'')}</span><span>${e.team?`<span class="tag">${esc(e.team)}</span>`:''}</span><span class="st ${e.status!=='재직'?'off':''}">${esc(e.status)}</span><span class="sub" style="overflow:hidden;text-overflow:ellipsis" title="${esc(emGoogle(e.email))}">${esc(emGoogle(e.email))}</span><span class="sub" style="overflow:hidden;text-overflow:ellipsis" title="${esc(emWorks(e.email))}">${esc(emWorks(e.email))}</span><span></span></div>`).join('') : `<div class="empty-row">${state.teamFilter?'이 팀에 등록된 사원이 없습니다.':'등록된 사원이 없습니다. 편집에서 추가하세요.'}</div>`))+`</div>`;
   const adm=`<div class="block">${secHead('Admin','관리')}`+(ed
     ? `<div class="sl"><span class="no">앱</span><input data-k="appName" value="${esc(S.appName||'정산 관리')}" placeholder="앱 이름"></div><div class="sub" style="padding:8px 4px 4px">편집자 (쉼표로 구분 · 여기 등록된 계정만 관리자 화면 사용)</div><textarea data-k="editors" rows="4" style="width:100%">${esc((S.editors||'').split(',').map(x=>x.trim()).filter(Boolean).join(',\n'))}</textarea>`
     : `<div class="sl"><span class="no">앱</span><span>${esc(S.appName||'정산 관리')}</span></div><div class="sub" style="padding:8px 4px 2px">편집자</div>${(S.editors||'').split(',').map(x=>x.trim()).filter(Boolean).map((x,i)=>`<div class="sl"><span class="no">${i+1}</span><span style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em" title="${esc(x)}">${esc(x)}</span></div>`).join('')||'<div class="sub" style="padding:0 4px">(없음)</div>'}`)+`</div>`;
   $('scol1').innerHTML=th+adm; $('scol2').innerHTML=eh;
 }
 function teamPick(t){ state.teamFilter = (state.teamFilter===t) ? '' : t; renderSettings(); }
+// 사원 이메일: 서버에는 한 칸에 쉼표로 같이 저장 — 화면에서는 구글(일반) 이메일 / 네이버웍스 계정(주소 뒷부분에 works 가 들어간 것)으로 나눠 보여줌
+const emParts = v => String(v||'').toLowerCase().split(/[\s,;]+/).filter(Boolean);
+const emIsWorks = a => /works/.test(String(a).split('@')[1]||'');
+const emGoogle = v => emParts(v).filter(a=>!emIsWorks(a)).join(', ');
+const emWorks = v => emParts(v).filter(emIsWorks).join(', ');
 function syncSetDom(){
   if(!state.edit||!state.sset) return;
   document.querySelectorAll('#scol1 .sl[data-i]').forEach(el=>{ state.sset.teams[+el.dataset.i]=el.querySelector('[data-k=team]').value; });
-  document.querySelectorAll('#scol2 .se[data-i]').forEach(el=>{ const e=state.sset.employees[+el.dataset.i]; if(!e) return; el.querySelectorAll('[data-k]').forEach(f=>e[f.dataset.k]=f.value); });
+  document.querySelectorAll('#scol2 .se[data-i]').forEach(el=>{ const e=state.sset.employees[+el.dataset.i]; if(!e) return; el.querySelectorAll('[data-k]').forEach(f=>e[f.dataset.k]=f.value);
+    if('emailG' in e||'emailW' in e){ e.email=emParts(e.emailG).concat(emParts(e.emailW)).join(', '); delete e.emailG; delete e.emailW; } });
   const a=$('scol1').querySelector('[data-k=appName]'); if(a) state.sset.appName=a.value; const ed=$('scol1').querySelector('[data-k=editors]'); if(ed) state.sset.editors=ed.value;
 }
 function teamAdd(){ syncSetDom(); state.sset.teams.push(''); renderSettings(); }
