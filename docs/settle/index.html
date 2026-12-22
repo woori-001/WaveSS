@@ -641,7 +641,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
-const BUILD='s1218-119';
+const BUILD='s1222-120';
 // 로그인(구글·네이버웍스)에서 오류로 돌아온 경우 주소에 붙은 사유를 먼저 챙겨 둠 → 로그인 화면에 표시
 const AUTH_ERR=(()=>{ try{ const h=new URLSearchParams(String(location.hash||'').replace(/^#/,'')), q=new URLSearchParams(location.search); return h.get('error_description')||q.get('error_description')||''; }catch(e){ return ''; } })();   // 배포 확인용 빌드 표시 (s = Supabase 버전)
 /* ────────── 서버 호출 ────────── */
@@ -3021,12 +3021,14 @@ function clCalc(){
   const isMgmt=r=>RF_MGMT.test(r.collector);
   const rfAll=rf.map(r=>({...r,cat:r.cat||rfAutoCat(r,m)})), rfLive=rfAll.filter(r=>!isMgmt(r));   // 환수관리팀 건: 환수수금·팀결산 수금엔 포함, 퇴사자분은 제외
   const rows=(C.teams||[]).map(t=>{
-    const reg=CL_REG(t.coop), o={...t, reg, goal:0, bonus:0, toss:0, paidRf:0, sky:null, up:null, pen:null, y25occ:null, y25paid:null, y25:null, retiredOcc:0, retiredPaid:0};
+    const reg=CL_REG(t.coop), o={...t, reg, goal:0, bonus:0, manual:0, toss:0, paidRf:0, sky:null, up:null, pen:null, y25occ:null, y25paid:null, y25:null, retiredOcc:0, retiredPaid:0};
     if(reg){
       const R=state.ind.regions[reg]||{rows:[]}; const calcs=(R.rows||[]).map(r=>indCalc(r,R)); o.goalN=calcs.filter(c=>c.cond>0).length; o.goal=o.goalN*IND_BONUS; o.indN=(R.rows||[]).length;
       o.bonus=calcs.reduce((a,c)=>a+c.b1.amount+c.b2.amount,0);   // 추가매출1(건당)+2(보정) — 개별정산서와 동일
+      o.manual=calcs.reduce((a,c)=>a+(Number(c.manual)||0),0);   // 수기 항목(별도보정매출 등 · 가산/차감 반영) — 개별정산서와 동일
       o.toss=wz.filter(r=>region(r.team)===reg).reduce((a,r)=>a+(Number(r.amount)||0),0);
       o.paidRf=rfAll.filter(r=>r.cat==='개별'&&!r.exAdj&&rfRegionOf(r.dept,r.emp)===reg).reduce((a,r)=>a+r.paid,0);
+      o.paidMgmt=rfAll.filter(r=>r.cat==='개별'&&!r.exAdj&&isMgmt(r)&&rfRegionOf(r.dept,r.emp)===reg).reduce((a,r)=>a+r.paid,0);   // 그중 환수관리팀이 받은 분 (개별정산서에는 없고 팀별손익에만 들어감) — 화면 표기용
       o.sky=sky.filter(r=>region(r.team)===reg).reduce((a,r)=>a+(Number(r.amount)||0),0);
       o.up=up.filter(r=>(r.region||region(r.team))===reg).reduce((a,r)=>a+(Number(r.amount)||0),0);
       o.pen=-pen.filter(r=>region(r.team)===reg||r.team===reg+' '+OFF).reduce((a,r)=>a+(Number(r.amount)||0),0);
@@ -3043,7 +3045,7 @@ function clCalc(){
     const ov=(S.overrides||{})[t.coop]||{}; o.orig={}; o.ov=ov;
     Object.keys(ov).forEach(k=>{ if(ov[k]===''||ov[k]==null) return; o.orig[k]=o[k]; o[k]=Number(ov[k])||0; if(k==='cost') o[k]=-o[k]; });   // 비용은 화면 표기(음수) 기준으로 입력
     if('y25occ' in ov||'y25paid' in ov) o.y25=(o.y25occ||0)+(o.y25paid||0);
-    o.profit=o.fee-o.cost+o.goal+o.bonus+o.toss+o.refund+o.paidRf;
+    o.profit=o.fee-o.cost+o.goal+o.bonus+(o.manual||0)+o.toss+o.refund+o.paidRf;
     return o;
   });
   // 별도 표기: 자동(퇴직자 이전년도 환수) + 수기
@@ -3079,9 +3081,10 @@ function clDocHtml(forCapture){
   const sum=(k,f)=>`<td class="r">${clSigned(c.rows.reduce((a,o)=>a+(f?f(o):(o[k]||0)),0))}</td>`;
   const blank=`<td class="r"></td>`;
   const mark=o=>{ if(!o.reg||forCapture) return ''; const st=v[o.reg]; return ` <span class="clmark ${st.status}" title="정산관리 대조">${st.status==='ok'?'✓':st.status==='warn'?'≈':'✗'}</span>`; };
-  let L=`<table class="tt cl"><thead><tr><th>협력점</th><th class="r">팀별손익</th>${wide?`<th class="r">수수료</th><th class="r">비용</th><th class="r">목표달성</th><th class="r">추가매출1·2</th><th class="r">토스(와이즐리 등)</th><th class="r">환수발생</th><th class="r">환수수금</th>`:''}</tr></thead><tbody>`;
-  c.rows.forEach(o=>{ L+=`<tr><td>${esc(o.coop)}${mark(o)}</td><td class="r fin ${o.profit<0?'neg':''}">${clW(o.profit)}</td>`+(wide?`${cell(o,'fee',o.fee)}${cell(o,'cost',-o.cost)}${o.reg?cell(o,'goal',o.goal):blank}${o.reg?cell(o,'bonus',o.bonus):blank}${o.reg?cell(o,'toss',o.toss):blank}${cell(o,'refund',o.refund)}${o.reg?cell(o,'paidRf',o.paidRf):blank}`:'')+`</tr>`; });
-  L+=`<tr class="tot"><td>합계</td><td class="r ${c.total<0?'neg':''}">${clW(c.total)}</td>`+(wide?`${sum('fee')}${sum('cost',o=>-o.cost)}${sum('goal')}${sum('bonus')}${sum('toss')}${sum('refund')}${sum('paidRf')}`:'')+`</tr></tbody></table>`;
+  let L=`<table class="tt cl"><thead><tr><th>협력점</th><th class="r">팀별손익</th>${wide?`<th class="r">수수료</th><th class="r">비용</th><th class="r">목표달성</th><th class="r">추가매출1·2</th><th class="r">수기 항목</th><th class="r">토스(와이즐리 등)</th><th class="r">환수발생</th><th class="r">환수수금</th>`:''}</tr></thead><tbody>`;
+  const mgmtOf=o=>(!ed&&o.reg&&o.paidMgmt&&!(o.orig&&'paidRf' in o.orig))?o.paidMgmt:0;   // 환수수금을 수기로 고친 경우는 표기하지 않음
+  c.rows.forEach(o=>{ L+=`<tr><td>${esc(o.coop)}${mark(o)}</td><td class="r fin ${o.profit<0?'neg':''}">${clW(o.profit)}${mgmtOf(o)?`<span class="sub" style="display:block;font-weight:400;font-size:11px;white-space:nowrap">환수관리팀 수금 +${clW(mgmtOf(o))} 포함</span>`:''}${(!ed&&o.reg&&o.manual)?`<span class="sub" style="display:block;font-weight:400;font-size:11px;white-space:nowrap">수기 항목 ${(o.manual>0?'+':'')+clW(o.manual)} 포함</span>`:''}</td>`+(wide?`${cell(o,'fee',o.fee)}${cell(o,'cost',-o.cost)}${o.reg?cell(o,'goal',o.goal):blank}${o.reg?cell(o,'bonus',o.bonus):blank}${o.reg?cell(o,'manual',o.manual):blank}${o.reg?cell(o,'toss',o.toss):blank}${cell(o,'refund',o.refund)}${o.reg?cell(o,'paidRf',o.paidRf):blank}`:'')+`</tr>`; });
+  L+=`<tr class="tot"><td>합계</td><td class="r ${c.total<0?'neg':''}">${clW(c.total)}</td>`+(wide?`${sum('fee')}${sum('cost',o=>-o.cost)}${sum('goal')}${sum('bonus')}${sum('manual')}${sum('toss')}${sum('refund')}${sum('paidRf')}`:'')+`</tr></tbody></table>`;
   const rr=c.rows.filter(o=>o.reg);
   let Rt=`<table class="tt cl"><thead><tr><th>협력점</th><th class="r">스카이 유심</th><th class="r">업셀링</th><th class="r">채증패널티</th><th class="r">${yy}년 이전 환수</th>${wide?`<th class="r">${yy}년 이전 환수발생</th><th class="r">${yy}년 이전 환수수금</th>`:''}</tr></thead><tbody>`;
   rr.forEach(o=>{ Rt+=`<tr><td>${esc(o.coop)}</td>${cell(o,'sky',o.sky)}${cell(o,'up',o.up)}${cell(o,'pen',o.pen)}<td class="r fin ${o.y25<0?'neg':''}">${clSigned(o.y25)}${!wide&&o.y25paid?`<span class="sub" style="display:block;font-weight:400;font-size:11px;white-space:nowrap">발생 ${clW(o.y25occ)}</span><span class="sub" style="display:block;font-weight:400;font-size:11px;white-space:nowrap">수금 ${(o.y25paid>0?'+':'')+clW(o.y25paid)}</span>`:''}</td>${wide?`${cell(o,'y25occ',o.y25occ)}${cell(o,'y25paid',o.y25paid)}`:''}</tr>`; });
@@ -3089,7 +3092,7 @@ function clDocHtml(forCapture){
   let N=`<div class="clnotes"><div class="cap" style="margin-bottom:6px">전자결재 별도 표기</div>`+(c.notes.length?c.notes.map(n=>`<div class="cln"><span>${esc(n.label)}</span><span class="r ${n.amount<0?'neg':''}">${clW(n.amount)}</span></div>`).join(''):`<div class="sub">없음</div>`)+`</div>`;
   const ttl=forCapture?`<div style="display:flex;align-items:baseline;gap:12px;margin-bottom:18px"><span style="font-size:46px;font-weight:200;color:var(--ink);line-height:1">${esc(m.slice(5))}</span><span style="display:flex;flex-direction:column;line-height:1.25"><span class="cap" style="letter-spacing:.22em">${ENF[+m.slice(5)-1]} ${esc(m.slice(0,4))}</span><span style="font-size:13px;color:var(--tx2)">${m.slice(2,4)}년 ${+m.slice(5)}월 영업결산 · 팀별 손익</span></span></div>`:'';
   const tog=forCapture?'':`<div class="cltog"><button class="btn sm" onclick="state.clWide=!state.clWide;renderClose()" ${ed?'disabled':''}>${wide?'간단히 보기':'상세 보기'}</button>${ed?'<span class="sub">편집 중에는 상세 열이 모두 보이고, 금액 칸에 직접 입력해 수기 수정할 수 있습니다 (비우면 원래 값)</span>':''}</div>`;
-  return `${ttl}<div class="clwrap">${tog}<div class="cldoc"><div class="clbox">${L}</div><div class="clbox">${Rt}<div class="sub" style="padding-top:6px">별도 표기 · 팀별손익에 미포함</div></div>${N}</div></div>`;
+  return `${ttl}<div class="clwrap">${tog}<div class="cldoc"><div class="clbox">${L}${c.rows.some(o=>mgmtOf(o))?`<div class="sub" style="padding-top:6px">환수관리팀 수금 = 환수관리팀이 받은 ${yy}년 개통분 · 개별정산서에는 미반영, 팀별손익에만 포함</div>`:''}</div><div class="clbox">${Rt}<div class="sub" style="padding-top:6px">별도 표기 · 팀별손익에 미포함</div></div>${N}</div></div>`;
 }
 function renderClose(){
   if(!state.cl) return;
@@ -3126,7 +3129,7 @@ function renderClose(){
   // 오른쪽
   let h=`<div class="block">${secHead('Team P&L',`${m.slice(2,4)}년 ${+m.slice(5)}월 팀별 손익`)}`;
   if(!S) h+=`<div class="empty-row">엑셀을 업로드하면 팀별 손익표가 표시됩니다.</div>`;
-  else h+=clDocHtml(false)+`<div class="sub" style="padding-top:10px">수수료·비용·환수발생 = 업로드 파일 · 목표달성(1,700만 초과 × 200만)·추가매출1·2·토스(와이즐리)·환수수금(환수완료 26년 개통)·오른쪽 표 = 정산관리 저장값 · 팀별손익 = 수수료 − 비용 + 목표달성 + 추가매출 + 토스 + 환수발생 + 환수수금</div>`;
+  else h+=clDocHtml(false)+`<div class="sub" style="padding-top:10px">수수료·비용·환수발생 = 업로드 파일 · 목표달성(1,700만 초과 × 200만)·추가매출1·2·토스(와이즐리)·환수수금(환수완료 26년 개통)·오른쪽 표 = 정산관리 저장값 · 팀별손익 = 수수료 − 비용 + 목표달성 + 추가매출 + 수기 항목 + 토스 + 환수발생 + 환수수금</div>`;
   h+=`</div>`;
   if(S){
     h+=`<div class="block">${secHead('Verification','정산관리 대조 · 유치자별')}<div class="clfilter"><label class="chk"><input type="checkbox" ${state.clOnlyDiff?'checked':''} onchange="state.clOnlyDiff=this.checked;renderClose()"><span>차이 있는 유치자만</span></label></div>`;
@@ -3236,7 +3239,7 @@ function exportCloseXlsx(){
   const C=state.cl, m=C.month; if(!C.summary){ toast('자료가 없습니다.', true); return; }
   const c=clCalc(), v=clVerify(); const wb=XLSX.utils.book_new();
   const mk=(aoa,w)=>{ const ws=XLSX.utils.aoa_to_sheet(aoa); xlsxNumFmt(ws); ws['!cols']=(w||aoa[0]).map(x=>({wch:typeof x==='number'?x:14})); return ws; };
-  const a1=[['협력점','팀별손익','수수료','비용','목표달성','추가매출1·2','토스(와이즐리 등)','환수발생','환수수금']].concat(c.rows.map(o=>[o.coop,o.profit,o.fee,-o.cost,o.reg?o.goal:'',o.reg?o.bonus:'',o.reg?o.toss:'',o.refund,o.reg?o.paidRf:'']));
+  const a1=[['협력점','팀별손익','수수료','비용','목표달성','추가매출1·2','수기 항목','토스(와이즐리 등)','환수발생','환수수금']].concat(c.rows.map(o=>[o.coop,o.profit,o.fee,-o.cost,o.reg?o.goal:'',o.reg?o.bonus:'',o.reg?(o.manual||0):'',o.reg?o.toss:'',o.refund,o.reg?o.paidRf:'']));
   a1.push(['합계',c.total,c.rows.reduce((a,o)=>a+o.fee,0),-c.rows.reduce((a,o)=>a+o.cost,0),c.rows.reduce((a,o)=>a+o.goal,0),c.rows.reduce((a,o)=>a+o.bonus,0),c.rows.reduce((a,o)=>a+o.toss,0),c.rows.reduce((a,o)=>a+o.refund,0),c.rows.reduce((a,o)=>a+o.paidRf,0)]);
   XLSX.utils.book_append_sheet(wb, mk(a1,[18,14,14,14,12,12,16,12,12]), '팀별손익');
   const yy=m.slice(2,4); const a2=[['협력점','스카이 유심','업셀링','채증패널티',`${yy}년 이전 환수`,`${yy}년 이전 환수발생`,`${yy}년 이전 환수수금`]].concat(c.rows.filter(o=>o.reg).map(o=>[o.coop,o.sky,o.up,o.pen,o.y25,o.y25occ,o.y25paid]));
